@@ -86,6 +86,26 @@ func TestServiceHistoryReturnsFullHistory(t *testing.T) {
 	}
 }
 
+func TestStateKeepsNewerOfficialValuesSeparateFromComposition(t *testing.T) {
+	t.Parallel()
+
+	compositionDate := time.Date(2026, time.November, 26, 0, 0, 0, 0, time.UTC)
+	valueDate := compositionDate.AddDate(0, 0, 1)
+	state := &appstate.State{Fund: &appstate.FundState{
+		Snapshot: appstate.FundSnapshot{AsOfDate: compositionDate, NAVUSD: "529901018.71", CalculatedUnitValueUSD: "33.52"},
+		DailyValues: []appstate.FundDailyValue{
+			{AsOfDate: valueDate, NAVUSD: "526746923.37", CalculatedUnitValueUSD: "33.32"},
+		},
+	}}
+	result := buildStateResult(state, valueDate, nil)
+	if got := result.OfficialSnapshot; got.AsOfDate != "2026-11-26" || got.NAVUSD != "529901018.71" {
+		t.Fatalf("composition snapshot = %#v", got)
+	}
+	if got := result.OfficialValues; got == nil || got.AsOfDate != "2026-11-27" || got.NAVUSD != "526746923.37" || got.CalculatedUnitValueUSD != "33.32" {
+		t.Fatalf("newer official values = %#v", got)
+	}
+}
+
 func TestServiceHistoryFiltersFromDateInclusively(t *testing.T) {
 	t.Parallel()
 

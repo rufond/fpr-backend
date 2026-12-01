@@ -8,6 +8,7 @@ import (
 
 type StateResult struct {
 	OfficialSnapshot StateOfficialSnapshot `json:"official_snapshot"`
+	OfficialValues   *StateDailyValue      `json:"official_values,omitempty"`
 	Market           StateMarket           `json:"market"`
 }
 

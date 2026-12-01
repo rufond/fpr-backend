@@ -74,7 +74,7 @@ func TestValidateSourcePageRejectsSecurityWithoutQuantity(t *testing.T) {
 	}
 }
 
-func TestValidateSourcePageRejectsHistoryThatDoesNotEndAtCurrentSnapshot(t *testing.T) {
+func TestValidateSourcePageRejectsHistoryWithoutSnapshotDate(t *testing.T) {
 	t.Parallel()
 
 	page := &SourcePage{

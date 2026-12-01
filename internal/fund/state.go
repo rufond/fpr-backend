@@ -184,6 +184,17 @@ func buildStateResult(state *appstate.State, now time.Time, entry func(string, s
 		},
 	}
 
+	if values := fundState.DailyValues; len(values) > 0 {
+		latest := values[len(values)-1]
+		if latest.AsOfDate.After(fundState.Snapshot.AsOfDate) {
+			result.OfficialValues = &StateDailyValue{
+				AsOfDate:               latest.AsOfDate.Format(time.DateOnly),
+				CalculatedUnitValueUSD: latest.CalculatedUnitValueUSD,
+				NAVUSD:                 latest.NAVUSD,
+			}
+		}
+	}
+
 	if item := fundState.Snapshot.UnitCount; item != nil {
 		result.OfficialSnapshot.UnitCount = &StateUnitCount{
 			AsOfDate:         item.AsOfDate.Format(time.DateOnly),

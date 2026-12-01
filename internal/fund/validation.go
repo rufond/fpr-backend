@@ -52,12 +52,15 @@ func ValidateSourcePage(page *SourcePage) error {
 		return fmt.Errorf("source history is empty")
 	}
 
+	snapshotDate := dateonly.UTC(page.Snapshot.AsOfDate)
+	var snapshotValues *DailyValue
 	var previous time.Time
 	for index, item := range page.History {
 		if item.AsOfDate.IsZero() {
 			return fmt.Errorf("history point %d date is empty", index+1)
 		}
-		if index > 0 && !item.AsOfDate.After(previous) {
+		date := dateonly.UTC(item.AsOfDate)
+		if index > 0 && !date.After(previous) {
 			return fmt.Errorf("history point %d is not strictly newer than the previous point", index+1)
 		}
 		if err := validateDailyValueFields(item); err != nil {
@@ -69,16 +72,18 @@ func ValidateSourcePage(page *SourcePage) error {
 		if err := validatePositiveDecimal(item.NAVUSD, "NAV"); err != nil {
 			return fmt.Errorf("history point %d: %w", index+1, err)
 		}
-		previous = item.AsOfDate
+		if date.Equal(snapshotDate) {
+			snapshotValues = &page.History[index]
+		}
+		previous = date
 	}
 
-	latest := page.History[len(page.History)-1]
-	if !dateonly.Equal(latest.AsOfDate, page.Snapshot.AsOfDate) {
-		return fmt.Errorf("latest history date differs from snapshot date")
+	if snapshotValues == nil {
+		return fmt.Errorf("history has no official values for snapshot date %s", snapshotDate.Format(time.DateOnly))
 	}
-	if !decimal.Equal(latest.CalculatedUnitValueUSD, page.Snapshot.CalculatedUnitValueUSD) ||
-		!decimal.Equal(latest.NAVUSD, page.Snapshot.NAVUSD) {
-		return fmt.Errorf("latest history values differ from snapshot values")
+	if !decimal.Equal(snapshotValues.CalculatedUnitValueUSD, page.Snapshot.CalculatedUnitValueUSD) ||
+		!decimal.Equal(snapshotValues.NAVUSD, page.Snapshot.NAVUSD) {
+		return fmt.Errorf("history values for snapshot date %s differ from snapshot values", snapshotDate.Format(time.DateOnly))
 	}
 
 	return nil

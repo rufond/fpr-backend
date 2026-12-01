@@ -39,10 +39,11 @@ func ManagementCompanySync(service managementCompanySyncService, valuation liveV
 		}
 
 		scopes := make([]string, 0, 2)
-		if result.SnapshotCreated {
+		historyChanged := result.HistoryInserted > 0 || result.HistoryUpdated > 0
+		if result.SnapshotCreated || historyChanged {
 			scopes = append(scopes, realtime.ScopeFundState)
 		}
-		if result.HistoryInserted > 0 || result.HistoryUpdated > 0 {
+		if historyChanged {
 			scopes = append(scopes, realtime.ScopeFundHistory)
 		}
 		if len(scopes) != 0 {

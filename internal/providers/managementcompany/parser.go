@@ -32,9 +32,16 @@ var (
 )
 
 func ParsePage(body []byte) (*fund.SourcePage, error) {
-	snapshot, err := ParseSnapshot(body)
+	source := string(body)
+	unitValue, unitDate, nav, navDate, err := parseCurrentValues(source)
 	if err != nil {
 		return nil, err
+	}
+	if !dateonly.Equal(unitDate, navDate) {
+		return nil, fmt.Errorf(
+			"parse management company page: calculated unit value date %s differs from NAV date %s",
+			unitDate.Format(time.DateOnly), navDate.Format(time.DateOnly),
+		)
 	}
 
 	history, err := ParseHistory(body)
@@ -46,15 +53,19 @@ func ParsePage(body []byte) (*fund.SourcePage, error) {
 	}
 
 	latest := history[len(history)-1]
-	if !dateonly.Equal(latest.AsOfDate, snapshot.AsOfDate) {
+	if !dateonly.Equal(latest.AsOfDate, unitDate) {
 		return nil, fmt.Errorf(
-			"parse management company page: current snapshot date %s differs from latest history date %s",
-			snapshot.AsOfDate.Format(time.DateOnly),
+			"parse management company page: current values date %s differs from latest history date %s",
+			unitDate.Format(time.DateOnly),
 			latest.AsOfDate.Format(time.DateOnly),
 		)
 	}
-	if latest.CalculatedUnitValueUSD != snapshot.CalculatedUnitValueUSD || latest.NAVUSD != snapshot.NAVUSD {
+	if !decimal.Equal(latest.CalculatedUnitValueUSD, unitValue) || !decimal.Equal(latest.NAVUSD, nav) {
 		return nil, fmt.Errorf("parse management company page: current values differ from latest history values")
+	}
+	snapshot, err := parseComposition(source, history)
+	if err != nil {
+		return nil, err
 	}
 
 	return &fund.SourcePage{
@@ -63,21 +74,7 @@ func ParsePage(body []byte) (*fund.SourcePage, error) {
 	}, nil
 }
 
-func ParseSnapshot(body []byte) (*fund.SourceSnapshot, error) {
-	source := string(body)
-
-	calculatedUnitValue, calculatedUnitValueDate, nav, navDate, err := parseCurrentValues(source)
-	if err != nil {
-		return nil, err
-	}
-	if !dateonly.Equal(calculatedUnitValueDate, navDate) {
-		return nil, fmt.Errorf(
-			"parse management company snapshot: calculated unit value date %s differs from NAV date %s",
-			calculatedUnitValueDate.Format(time.DateOnly),
-			navDate.Format(time.DateOnly),
-		)
-	}
-
+func parseComposition(source string, history []fund.DailyValue) (*fund.SourceSnapshot, error) {
 	sectionMatch := compositionSectionRE.FindStringSubmatch(source)
 	if len(sectionMatch) != 2 {
 		return nil, fmt.Errorf("parse management company snapshot: asset section not found")
@@ -92,13 +89,13 @@ func ParseSnapshot(body []byte) (*fund.SourceSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !dateonly.Equal(calculatedUnitValueDate, compositionDate) {
-		return nil, fmt.Errorf(
-			"parse management company snapshot: value date %s differs from composition date %s",
-			calculatedUnitValueDate.Format(time.DateOnly),
-			compositionDate.Format(time.DateOnly),
-		)
+	index, found := slices.BinarySearchFunc(history, compositionDate, func(value fund.DailyValue, date time.Time) int {
+		return value.AsOfDate.Compare(date)
+	})
+	if !found {
+		return nil, fmt.Errorf("parse management company snapshot: official values are missing for composition date %s", compositionDate.Format(time.DateOnly))
 	}
+	values := history[index]
 
 	assets, err := parseAssets(assetSection)
 	if err != nil {
@@ -118,9 +115,9 @@ func ParseSnapshot(body []byte) (*fund.SourceSnapshot, error) {
 	}
 
 	return &fund.SourceSnapshot{
-		AsOfDate:               calculatedUnitValueDate,
-		CalculatedUnitValueUSD: calculatedUnitValue,
-		NAVUSD:                 nav,
+		AsOfDate:               compositionDate,
+		CalculatedUnitValueUSD: values.CalculatedUnitValueUSD,
+		NAVUSD:                 values.NAVUSD,
 		DeclaredAssetCount:     declaredCount,
 		Assets:                 assets,
 		Categories:             categories,

@@ -64,13 +64,33 @@ func TestParsePage(t *testing.T) {
 	}
 }
 
-func TestParseSnapshotRejectsDateMismatch(t *testing.T) {
+func TestParsePageUsesOfficialValuesForCompositionDate(t *testing.T) {
 	t.Parallel()
 
 	body := strings.Replace(string(readFixture(t)), "Данные по состоянию на 12.08.2026", "Данные по состоянию на 11.08.2026", 1)
-	_, err := ParseSnapshot([]byte(body))
-	if err == nil || !strings.Contains(err.Error(), "differs from composition date") {
-		t.Fatalf("ParseSnapshot() error = %v, want date mismatch", err)
+	page, err := ParsePage([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fund.ValidateSourcePage(page); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := page.Snapshot; snapshot.AsOfDate.Format(time.DateOnly) != "2026-08-11" ||
+		snapshot.CalculatedUnitValueUSD != "30.6" || snapshot.NAVUSD != "483764001.84" || len(snapshot.Assets) != 5 {
+		t.Fatalf("unexpected snapshot: %#v", snapshot)
+	}
+	if latest := page.History[len(page.History)-1]; latest.AsOfDate.Format(time.DateOnly) != "2026-08-12" || latest.NAVUSD != "492986650" {
+		t.Fatalf("unexpected latest official values: %#v", latest)
+	}
+}
+
+func TestParsePageRejectsMissingOfficialValuesForCompositionDate(t *testing.T) {
+	t.Parallel()
+
+	body := strings.Replace(string(readFixture(t)), "Данные по состоянию на 12.08.2026", "Данные по состоянию на 10.08.2026", 1)
+	_, err := ParsePage([]byte(body))
+	if err == nil || !strings.Contains(err.Error(), "official values are missing for composition date 2026-08-10") {
+		t.Fatalf("ParsePage() error = %v, want missing official values", err)
 	}
 }
 
@@ -78,9 +98,9 @@ func TestParseSnapshotRejectsUnknownSourceType(t *testing.T) {
 	t.Parallel()
 
 	body := strings.Replace(string(readFixture(t)), "(Акции)</div>", "(Неизвестный тип)</div>", 1)
-	_, err := ParseSnapshot([]byte(body))
+	_, err := ParsePage([]byte(body))
 	if err == nil || !strings.Contains(err.Error(), "unknown management company asset source type") {
-		t.Fatalf("ParseSnapshot() error = %v, want unknown type", err)
+		t.Fatalf("ParsePage() error = %v, want unknown type", err)
 	}
 }
 
@@ -88,9 +108,9 @@ func TestParseSnapshotRejectsSecurityWithoutQuantity(t *testing.T) {
 	t.Parallel()
 
 	body := strings.Replace(string(readFixture(t)), `<div class="cell right desktop">584986</div>`, `<div class="cell right desktop"></div>`, 1)
-	_, err := ParseSnapshot([]byte(body))
+	_, err := ParsePage([]byte(body))
 	if err == nil || !strings.Contains(err.Error(), "has no quantity") {
-		t.Fatalf("ParseSnapshot() error = %v, want missing quantity", err)
+		t.Fatalf("ParsePage() error = %v, want missing quantity", err)
 	}
 }
 

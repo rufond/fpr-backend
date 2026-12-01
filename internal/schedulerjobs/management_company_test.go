@@ -101,7 +101,7 @@ func TestManagementCompanySyncReturnsCompleted(t *testing.T) {
 	}
 }
 
-func TestManagementCompanySyncPublishesHistoryOnly(t *testing.T) {
+func TestManagementCompanySyncPublishesStateWhenOnlyHistoryChanges(t *testing.T) {
 	t.Parallel()
 
 	service := &fakeManagementCompanySyncService{
@@ -117,7 +117,7 @@ func TestManagementCompanySyncPublishesHistoryOnly(t *testing.T) {
 		t.Fatalf("ManagementCompanySync() error = %v", err)
 	}
 
-	if len(publisher.updates) != 1 || !slices.Equal(publisher.updates[0].Scopes, []string{realtime.ScopeFundHistory}) {
+	if len(publisher.updates) != 1 || !slices.Equal(publisher.updates[0].Scopes, []string{realtime.ScopeFundState, realtime.ScopeFundHistory}) {
 		t.Fatalf("realtime updates = %#v", publisher.updates)
 	}
 }
